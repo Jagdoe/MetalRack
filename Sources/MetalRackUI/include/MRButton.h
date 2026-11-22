@@ -38,6 +38,7 @@
     // Drag properties
     BOOL            m_fDeselectOnDrag;
     CGPoint         m_locTouchBegin;
+    NSTimeInterval  m_lastActivationUptime;
 }
 
 @property (readwrite, copy)							NSString	*m_strTouchSound;

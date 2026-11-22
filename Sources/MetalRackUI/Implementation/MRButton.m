@@ -11,6 +11,7 @@
 //
 
 #import "MRButton.h"
+#import <float.h>
 #import <QuartzCore/QuartzCore.h>
 #import "2DMath.h"
 #import "MRAudio.h"
@@ -350,7 +351,7 @@ static NSDate   *sgdateRanButtonFunction = nil;
 		[self setHighlight:YES];
 		if (m_fOnTouchBegin == YES)
 		{
-			NSTimeInterval timeSinceClicked = [MRButton timeSinceButtonFunction];
+			NSTimeInterval timeSinceClicked = (m_lastActivationUptime>0 ? NSProcessInfo.processInfo.systemUptime-m_lastActivationUptime : DBL_MAX);
 			if (m_idTouchBegin != nil && m_selTouchBegin != nil)
 			{
 				if (timeSinceClicked > TIME_BETWEEN_CLICKS)
@@ -358,7 +359,7 @@ static NSDate   *sgdateRanButtonFunction = nil;
                     if ([m_idTouchBegin respondsToSelector:m_selTouchBegin] == YES)
                     {
                         MRInvokeCallback(m_idTouchBegin, m_selTouchBegin, 1, self, nil);
-                        [MRButton setRunFunctionToNow];
+                        m_lastActivationUptime=NSProcessInfo.processInfo.systemUptime;
                     }
 				}
 			}
@@ -454,7 +455,7 @@ static NSDate   *sgdateRanButtonFunction = nil;
 
 		if (m_fOnTouchBegin == NO)
 		{
-			NSTimeInterval timeSinceClicked = [MRButton timeSinceButtonFunction];
+			NSTimeInterval timeSinceClicked = (m_lastActivationUptime>0 ? NSProcessInfo.processInfo.systemUptime-m_lastActivationUptime : DBL_MAX);
 			if (m_idTouchBegin != nil && m_selTouchBegin != nil)
 			{
 				if (timeSinceClicked > TIME_BETWEEN_CLICKS)
@@ -463,7 +464,7 @@ static NSDate   *sgdateRanButtonFunction = nil;
                     {
                         [m_idTouchBegin performSelector:m_selTouchBegin withObject:self afterDelay:0.0f];
 //                        MRInvokeCallback(m_idTouchBegin, m_selTouchBegin, 1, self, nil);
-                        [MRButton setRunFunctionToNow];
+                        m_lastActivationUptime=NSProcessInfo.processInfo.systemUptime;
                     }
 				}
 				else
