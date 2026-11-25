@@ -194,6 +194,9 @@ typedef enum {
 - (CGPoint)getCenter;
 - (float)getWorldRotation;
 - (float)getWorldScale;
+// Interaction geometry hooks: visual press feedback may retain the accepted extent.
+- (CGSize)hitTestSize;
+- (CGFloat)hitTestWorldScale;
 - (void)setDefaultScale:(float)flScale;
 - (MRSpriteFrame *)getSpriteFrame;
 

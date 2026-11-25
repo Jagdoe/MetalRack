@@ -39,6 +39,8 @@
     BOOL            m_fDeselectOnDrag;
     CGPoint         m_locTouchBegin;
     NSTimeInterval  m_lastActivationUptime;
+    CGSize          m_pressHitSize;
+    CGFloat         m_pressHitScale;
 }
 
 @property (readwrite, copy)							NSString	*m_strTouchSound;

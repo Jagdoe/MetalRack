@@ -1679,6 +1679,9 @@ static float sgflWindowHeight = 480.0f;
 }
 
 
+- (CGSize)hitTestSize { return m_sizeHitTestOverride.width>0 ? m_sizeHitTestOverride : self.contentSize; }
+- (CGFloat)hitTestWorldScale { return [self getWorldScale]; }
+
 - (BOOL)hitTest:(MRPointerEvent *)touch
 {
 	if ([self.parent isKindOfClass:[MRLayer class]] == YES)
@@ -1691,15 +1694,10 @@ static float sgflWindowHeight = 480.0f;
 	if (self.parent.visible == NO || self.parent.inScene == NO)
 		return NO;
 
-	CGSize szContent;
-	if (m_sizeHitTestOverride.width > 0)
-		szContent = m_sizeHitTestOverride;
-	else
-		szContent = [self contentSize];
-
-    // Adjust for our default scale.
-    szContent.width  *= [self getWorldScale];
-    szContent.height *= [self getWorldScale];
+    CGSize szContent=[self hitTestSize];
+    CGFloat worldScale=[self hitTestWorldScale];
+    szContent.width *= worldScale;
+    szContent.height *= worldScale;
 
 	CGPoint ptOrigin = [self convertAnchorRelativePointToWorld:MRPoint(0, 0)];
 

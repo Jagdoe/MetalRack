@@ -347,6 +347,10 @@ static NSDate   *sgdateRanButtonFunction = nil;
 	if (fHitTest)
 	{
         m_locTouchBegin = touch.position;
+        // Capture accepted geometry before visual feedback changes both scale
+        // and the legacy hit-size override. A held press must not eject itself.
+        m_pressHitSize=m_sizeHitTestOverride.width>0 ? m_sizeHitTestOverride : self.contentSize;
+        m_pressHitScale=self.scale;
 		m_fSelected = YES;
 		[self setHighlight:YES];
 		if (m_fOnTouchBegin == YES)
@@ -373,6 +377,17 @@ static NSDate   *sgdateRanButtonFunction = nil;
 		return YES;
 	}
 	return NO;
+}
+
+// Keep the accepted local extent through feedback shrink. Parent movement and
+// eligibility checks, custom hitTest overrides and real drag cancellation remain.
+- (CGSize)hitTestSize { return m_fSelected ? m_pressHitSize : [super hitTestSize]; }
+- (CGFloat)hitTestWorldScale
+{
+    if(!m_fSelected)return [super hitTestWorldScale];
+    CGFloat scale=m_pressHitScale;
+    for(MRNode *parent=self.parent;parent;parent=parent.parent)scale*=parent.scale;
+    return scale;
 }
 
 - (void)pointerMoved:(MRPointerEvent *)touch
