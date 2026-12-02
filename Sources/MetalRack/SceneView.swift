@@ -11,6 +11,9 @@ public final class SceneView: MTKView {
     public let context: MRRenderContext
     public let driver: MRSceneDriver
     public let input: MRInput
+    public override var preferredFramesPerSecond: Int {
+        didSet { clock?.preferredFramesPerSecond = preferredFramesPerSecond }
+    }
     public var scene: MRNode? {
         get { driver.scene }
         set { cancelPointers(); driver.scene = newValue }
