@@ -114,4 +114,34 @@ final class NativeSchedulerTests: XCTestCase {
         XCTAssertEqual(calls, 2)
         scheduler.unscheduleAll(target: target)
     }
+    func testWarmSnapshotsSurviveLivePriorityPauseAndRegistrationChanges() {
+        let scheduler = MRScheduler(), first = ClockTarget(), second = ClockTarget(), added = ClockTarget()
+        var order: [String] = []
+        first.handler = { _ in order.append("first") }
+        second.handler = { _ in order.append("second") }
+        added.handler = { _ in order.append("added") }
+        scheduler.scheduleUpdate(target: first,priority: 0,paused: false)
+        scheduler.scheduleUpdate(target: second,priority: 0,paused: false)
+        scheduler.schedule(#selector(ClockTarget.timer(_:)),target: added,interval: 1,paused: false)
+        scheduler.tick(0)
+        let updates = scheduler.value(forKey: "orderedUpdates") as! NSArray
+        let timers = scheduler.value(forKey: "timerSnapshot") as! NSArray
+        scheduler.tick(0.1)
+        XCTAssertTrue(updates === scheduler.value(forKey: "orderedUpdates") as! NSArray)
+        XCTAssertTrue(timers === scheduler.value(forKey: "timerSnapshot") as! NSArray)
+        order = []; scheduler.pause(target: first); scheduler.tick(0.1)
+        XCTAssertEqual(order,["second"])
+        scheduler.resume(target: first)
+        scheduler.scheduleUpdate(target: second,priority: -1,paused: false)
+        order = []; scheduler.tick(0.1); XCTAssertEqual(order,["second","first"])
+        var registered = false
+        first.handler = { _ in
+            order.append("first")
+            if !registered { registered = true; scheduler.scheduleUpdate(target: added,priority: -2,paused: false) }
+        }
+        order = []; scheduler.tick(0.1); XCTAssertEqual(order,["second","first"])
+        order = []; scheduler.tick(0.1); XCTAssertEqual(order,["added","second","first"])
+        scheduler.unscheduleAll(target: first); scheduler.unscheduleAll(target: second); scheduler.unscheduleAll(target: added)
+    }
+
 }

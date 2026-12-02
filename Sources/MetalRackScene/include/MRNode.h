@@ -34,6 +34,10 @@
 /// temporary visibility/opacity. Empty containers do not add a phantom canvas.
 @property(nonatomic, readonly) CGRect paintedBounds;
 @property(nonatomic, readonly) CGRect localDrawBounds;
+/// Native containers/sprites track geometry mutations. Custom bounds getters
+/// remain live unless they opt in and invalidate whenever their geometry changes.
+@property(nonatomic, readonly) BOOL hasTrackedLocalDrawBounds;
+- (void)invalidatePaintedBounds;
 @property(nonatomic, readonly) CGAffineTransform nodeToParentTransform;
 @property(nonatomic, readonly) CGAffineTransform nodeToWorldTransform;
 @property(nonatomic, readonly) CGAffineTransform worldToNodeTransform;

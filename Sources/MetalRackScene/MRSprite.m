@@ -1,5 +1,7 @@
 #import "MRSprite.h"
 #include <limits.h>
+#include <objc/runtime.h>
+#include <string.h>
 NSString *const MRTextureErrorDomain=@"MetalRack.Scene.Texture";
 @implementation MRTexture
 - (void)generateMipmaps { [_context generateMipmapsForTexture:_identifier];_hasMipmaps=YES; }
@@ -61,7 +63,22 @@ NSString *const MRTextureErrorDomain=@"MetalRack.Scene.Texture";
 }
 
 @end
-@implementation MRSprite
+@implementation MRSprite {
+    MRRenderVertex _cachedVertices[6];
+    BOOL _verticesValid;
+}
+@synthesize frame=_frame,flipX=_flipX,flipY=_flipY,color=_color,opacity=_opacity;
+- (BOOL)hasTrackedLocalDrawBounds {
+    return class_getMethodImplementation(object_getClass(self),@selector(localDrawBounds))==class_getMethodImplementation(MRSprite.class,@selector(localDrawBounds));
+}
+- (void)setContentSize:(CGSize)value {
+    if(!CGSizeEqualToSize(self.contentSize,value))_verticesValid=NO;
+    [super setContentSize:value];
+}
+- (void)setFlipX:(BOOL)value {if(_flipX==value)return;_flipX=value;_verticesValid=NO;[self invalidatePaintedBounds];}
+- (void)setFlipY:(BOOL)value {if(_flipY==value)return;_flipY=value;_verticesValid=NO;[self invalidatePaintedBounds];}
+- (void)setColor:(MRColor3B)value {if(_color.r==value.r && _color.g==value.g && _color.b==value.b)return;_color=value;_verticesValid=NO;}
+- (void)setOpacity:(uint8_t)value {if(_opacity==value)return;_opacity=value;_verticesValid=NO;}
 - (instancetype)init { return [self initWithFrame:nil]; }
 - (instancetype)initWithFrame:(MRSpriteFrame *)frame {
     if ((self=[super init])) {
@@ -75,6 +92,7 @@ NSString *const MRTextureErrorDomain=@"MetalRack.Scene.Texture";
 
 - (void)setFrame:(MRSpriteFrame *)frame {
     if (_frame==frame) return;
+    _verticesValid=NO;[self invalidatePaintedBounds];
       _frame=frame; self.contentSize=frame.originalSize;
 }
 - (CGRect)localDrawBounds {
@@ -85,6 +103,7 @@ NSString *const MRTextureErrorDomain=@"MetalRack.Scene.Texture";
 }
 - (NSUInteger)writeLocalVertices:(MRRenderVertex *)vertices {
     if (!_frame || !_opacity) return 0;
+    if(_verticesValid){memcpy(vertices,_cachedVertices,sizeof(_cachedVertices));return 6;}
     CGRect rect=_frame.pixelRect;
     CGFloat w=(_frame.rotated ? rect.size.height : rect.size.width)/_frame.pixelsPerPoint;
     CGFloat h=(_frame.rotated ? rect.size.width : rect.size.height)/_frame.pixelsPerPoint;
@@ -106,7 +125,7 @@ NSString *const MRTextureErrorDomain=@"MetalRack.Scene.Texture";
         vertices[i]=(MRRenderVertex){points[corner].x,points[corner].y,uv[sample].x,uv[sample].y,
             _color.r/255.f*alpha,_color.g/255.f*alpha,_color.b/255.f*alpha,alpha};
     }
-    return 6;
+    memcpy(_cachedVertices,vertices,sizeof(_cachedVertices));_verticesValid=YES;return 6;
 }
 - (void)drawRegions:(const MRNormalizedRegion *)regions count:(NSUInteger)count context:(MRRenderContext *)context {
     MRRenderVertex quad[6]; if (![self writeLocalVertices:quad] || !count) return;

@@ -20,6 +20,7 @@ typedef void (*MRClockCallback)(id,SEL,MRTime);
 
 @implementation MRScheduler {
     NSMutableArray<MRClockEntry *> *_updates, *_timers;
+    NSArray<MRClockEntry *> *_orderedUpdates, *_timerSnapshot;
     BOOL _ticking;
 }
 + (instancetype)sharedScheduler {
@@ -43,12 +44,12 @@ typedef void (*MRClockCallback)(id,SEL,MRTime);
     return entry;
 }
 - (void)scheduleUpdateForTarget:(id)target priority:(NSInteger)priority paused:(BOOL)paused {
-    for (MRClockEntry *entry in _updates) if (entry.target==target) { entry.priority=priority; entry.paused=paused; return; }
+    for (MRClockEntry *entry in _updates) if (entry.target==target) { if(entry.priority!=priority)_orderedUpdates=nil;entry.priority=priority; entry.paused=paused; return; }
     MRClockEntry *entry=[self entryForTarget:target selector:@selector(update:)];
-    entry.priority=priority; entry.paused=paused; [_updates addObject:entry];
+    entry.priority=priority; entry.paused=paused; [_updates addObject:entry];_orderedUpdates=nil;
 }
 - (void)unscheduleUpdateForTarget:(id)target {
-    for (MRClockEntry *entry in [_updates copy]) if (entry.target==target) { entry.active=NO; [_updates removeObjectIdenticalTo:entry]; }
+    for (MRClockEntry *entry in [_updates copy]) if (entry.target==target) { entry.active=NO; [_updates removeObjectIdenticalTo:entry];_orderedUpdates=nil; }
 }
 - (void)scheduleSelector:(SEL)selector forTarget:(id)target interval:(MRTime)interval paused:(BOOL)paused {
     [self scheduleSelector:selector forTarget:target interval:interval repeat:NSUIntegerMax delay:0 paused:paused];
@@ -62,14 +63,14 @@ typedef void (*MRClockCallback)(id,SEL,MRTime);
     MRClockEntry *entry=[self entryForTarget:target selector:selector];
     entry.interval=interval; entry.elapsed=-1; entry.delay=delay;
     entry.waitingForDelay=delay>0; entry.repeat=repeat; entry.paused=paused;
-    [_timers addObject:entry];
+    [_timers addObject:entry];_timerSnapshot=nil;
 }
 - (void)unscheduleSelector:(SEL)selector forTarget:(id)target {
-    for (MRClockEntry *entry in [_timers copy]) if (entry.target==target && entry.selector==selector) { entry.active=NO; [_timers removeObjectIdenticalTo:entry]; }
+    for (MRClockEntry *entry in [_timers copy]) if (entry.target==target && entry.selector==selector) { entry.active=NO; [_timers removeObjectIdenticalTo:entry];_timerSnapshot=nil; }
 }
 - (void)unscheduleAllForTarget:(id)target {
     [self unscheduleUpdateForTarget:target];
-    for (MRClockEntry *entry in [_timers copy]) if (entry.target==target) { entry.active=NO; [_timers removeObjectIdenticalTo:entry]; }
+    for (MRClockEntry *entry in [_timers copy]) if (entry.target==target) { entry.active=NO; [_timers removeObjectIdenticalTo:entry];_timerSnapshot=nil; }
 }
 - (void)setTarget:(id)target paused:(BOOL)paused {
     for (MRClockEntry *entry in _updates) if (entry.target==target) entry.paused=paused;
@@ -88,10 +89,13 @@ typedef void (*MRClockCallback)(id,SEL,MRTime);
     _ticking=YES;
     @try {
         MRTime delta=seconds*_timeScale;
-        NSArray *updates=[_updates sortedArrayWithOptions:NSSortStable usingComparator:^NSComparisonResult(MRClockEntry *a,MRClockEntry *b) {
+        if(!_orderedUpdates)_orderedUpdates=[_updates sortedArrayWithOptions:NSSortStable usingComparator:^NSComparisonResult(MRClockEntry *a,MRClockEntry *b) {
             return a.priority<b.priority ? NSOrderedAscending : a.priority>b.priority ? NSOrderedDescending : NSOrderedSame;
         }];
-        NSArray *timers=[_timers copy];
+        if(!_timerSnapshot)_timerSnapshot=[_timers copy];
+        // Hold immutable frame snapshots: callbacks can change registrations,
+        // priorities or pause flags without adding a new callback mid-frame.
+        NSArray *updates=_orderedUpdates,*timers=_timerSnapshot;
         for (MRClockEntry *entry in updates) if (!entry.paused && entry.active) entry.callback(entry.target,entry.selector,delta);
         for (MRClockEntry *entry in timers) {
             if (entry.paused || !entry.active) continue;
@@ -104,7 +108,7 @@ typedef void (*MRClockCallback)(id,SEL,MRTime);
             entry.callback(entry.target,entry.selector,entry.elapsed);
             entry.elapsed=entry.waitingForDelay ? entry.elapsed-entry.delay : 0;
             entry.waitingForDelay=NO;
-            if (entry.repeat!=NSUIntegerMax && ++entry.invocations>entry.repeat) { entry.active=NO; [_timers removeObjectIdenticalTo:entry]; }
+            if (entry.repeat!=NSUIntegerMax && ++entry.invocations>entry.repeat) { entry.active=NO; [_timers removeObjectIdenticalTo:entry];_timerSnapshot=nil; }
         }
     } @finally { _ticking=NO; }
 }

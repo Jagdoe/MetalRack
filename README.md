@@ -1,5 +1,27 @@
 # MetalRack
 
+## Native scene CPU caches — December 1, 2026
+
+Native sprites reuse local vertices until frame, logical size, flip, colour or
+opacity changes. Returned vertex buffers remain caller-owned. Native containers
+and sprites also cache painted bounds, invalidating ancestors on geometry/tree
+changes while preserving visibility-independent bounds and painter ordering.
+Existing custom bounds getters remain live: subtrees containing an untracked
+getter are not cached. A custom getter can opt in through
+`hasTrackedLocalDrawBounds` only if it calls `invalidatePaintedBounds` whenever
+its drawable geometry changes. Camera transforms still apply at visit time.
+
+The scheduler reuses immutable registration snapshots until registrations or
+priorities change. Pause flags, cancellation, callback order, first-tick warmup,
+elapsed delivery, repeats and callback-time registration changes retain their
+existing behavior. No frame-rate or timer-frequency policy changes.
+
+`NativeGeometryCacheTests` covers warm/fresh vertex parity, caller-buffer
+isolation, same-canvas frame replacement, flips, transforms, reparenting and
+untracked custom getters. `NativeSchedulerTests` also checks snapshot reuse and
+live mutations. These caches introduce no game assets, texture allocation,
+shader, resolution or application-lifecycle policy.
+
 Read the [architecture and project-agnostic usage analysis](Docs/Architecture_and_Usage.md) for the rendering flow, API contracts, integration examples, ownership boundaries and current limitations.
 
 Local Swift package shared by ZombieSwift and Rocket. Requires iOS 17+ or macOS 14+, and a Metal device. Add `.package(path: "../MetalRack")` and depend on the `MetalRack` product, or add the local package in Xcode.

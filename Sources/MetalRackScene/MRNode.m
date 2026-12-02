@@ -14,6 +14,9 @@
     CGAffineTransform _cachedLocalTransform, _cachedWorldTransform;
     BOOL _localTransformValid, _worldTransformValid;
     NSUInteger _timeWork; // Actions plus nodes with a custom advanceTime implementation, throughout this subtree.
+    CGRect _cachedPaintedBounds;
+    BOOL _paintedBoundsValid;
+    NSUInteger _untrackedPaintWork;
 }
 @end
 @implementation MRNode
@@ -21,6 +24,8 @@
     if ((self=[super init])) { _children=[NSMutableArray new]; _actions=[NSMutableArray new]; _scaleX=1; _scaleY=1; _visible=YES; _tag=-1;
         // Preserve subclass clocks even when they do not own actions.
         _timeWork=class_getMethodImplementation(object_getClass(self),@selector(advanceTime:))!=class_getMethodImplementation(MRNode.class,@selector(advanceTime:));
+        _untrackedPaintWork=!self.hasTrackedLocalDrawBounds ||
+            class_getMethodImplementation(object_getClass(self),@selector(paintedBounds))!=class_getMethodImplementation(MRNode.class,@selector(paintedBounds));
     }
     return self;
 }
@@ -75,7 +80,23 @@
     for (MRNode *child in _children) [child invalidateWorldTransform];
 }
 - (void)invalidateLocalTransform {
-    _localTransformValid=NO; [self invalidateWorldTransform];
+    _localTransformValid=NO; [self invalidateWorldTransform];[self invalidatePaintedBounds];
+}
+- (BOOL)hasTrackedLocalDrawBounds {
+    return class_getMethodImplementation(object_getClass(self),@selector(localDrawBounds))==class_getMethodImplementation(MRNode.class,@selector(localDrawBounds));
+}
+- (void)invalidatePaintedBounds {
+    for(MRNode *node=self;node;node=node->_parent) {
+        if(!node->_paintedBoundsValid)break;
+        node->_paintedBoundsValid=NO;
+    }
+}
+- (void)mrAdjustUntrackedPaintWork:(NSInteger)delta {
+    if(!delta)return;
+    for(MRNode *node=self;node;node=node->_parent) {
+        NSAssert(delta>=0 || node->_untrackedPaintWork>=(NSUInteger)(-delta),@"Unbalanced untracked geometry work");
+        if(delta<0)node->_untrackedPaintWork-=(NSUInteger)(-delta);else node->_untrackedPaintWork+=(NSUInteger)delta;
+    }
 }
 - (void)setPosition:(CGPoint)value { if (CGPointEqualToPoint(_position,value)) return; _position=value; [self invalidateLocalTransform]; }
 - (void)setAnchorPoint:(CGPoint)value { if (CGPointEqualToPoint(_anchorPoint,value)) return; _anchorPoint=value; [self invalidateLocalTransform]; }
@@ -108,17 +129,20 @@
         NSAssert(ancestor!=child,@"A scene tree cannot contain cycles");
     child.zOrder=z; child.tag=tag; [_children addObject:child]; child->_parent=self;
     [self mrAdjustTimeWork:(NSInteger)child->_timeWork];
+    [self invalidatePaintedBounds];[self mrAdjustUntrackedPaintWork:(NSInteger)child->_untrackedPaintWork];
     [child invalidateWorldTransform];
     _childSnapshot=nil; _orderedChildren=nil;
     if (self.inScene) [child attachToEnvironment:_environment];
 }
 // Internal scene-root adoption keeps lifecycle/callback state continuous.
 - (void)mrRemoveChildPreservingAttachment:(MRNode *)child {
+    if(child->_parent==self){[self invalidatePaintedBounds];[self mrAdjustUntrackedPaintWork:-(NSInteger)child->_untrackedPaintWork];}
     if(child->_parent!=self)return;[self mrAdjustTimeWork:-(NSInteger)child->_timeWork];child->_parent=nil;[child invalidateWorldTransform];[_children removeObjectIdenticalTo:child];
     _childSnapshot=nil; _orderedChildren=nil;
 }
 - (void)removeChild:(MRNode *)child {
     if (child->_parent!=self) return;
+    [self invalidatePaintedBounds];[self mrAdjustUntrackedPaintWork:-(NSInteger)child->_untrackedPaintWork];
     [child detachFromEnvironment];
     [self mrAdjustTimeWork:-(NSInteger)child->_timeWork];
     child->_parent=nil; [child invalidateWorldTransform]; [_children removeObjectIdenticalTo:child];
@@ -135,8 +159,10 @@
 - (void)removeFromParent {  [_parent removeChild:self]; }
 - (CGRect)localDrawBounds {return CGRectNull;}
 - (CGRect)paintedBounds {
+    if(!_untrackedPaintWork && _paintedBoundsValid)return _cachedPaintedBounds;
     CGRect bounds=self.localDrawBounds;
     for(MRNode *child in _children){CGRect b=child.paintedBounds;if(CGRectIsNull(b))continue;b=CGRectApplyAffineTransform(b,child.nodeToParentTransform);bounds=CGRectIsNull(bounds)?b:CGRectUnion(bounds,b);}
+    if(!_untrackedPaintWork){_cachedPaintedBounds=bounds;_paintedBoundsValid=YES;}
     return bounds;
 }
 - (CGRect)subtreeBounds {
