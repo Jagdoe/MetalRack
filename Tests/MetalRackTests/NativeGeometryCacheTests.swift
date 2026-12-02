@@ -5,6 +5,17 @@ private final class LiveBoundsNode: MRNode {
     var rectangle = CGRect(x: 0,y: 0,width: 10,height: 20)
     override var localDrawBounds: CGRect { rectangle }
 }
+private final class LiveTransformNode: MRNode {
+    var offset: CGFloat = 0
+    override var nodeToParentTransform: CGAffineTransform { CGAffineTransform(translationX: offset,y: 0) }
+}
+private final class LiveSizeSprite: MRSprite {
+    var logicalWidth: CGFloat = 12
+    override var contentSize: CGSize {
+        get { CGSize(width: logicalWidth,height: 10) }
+        set { super.contentSize = newValue }
+    }
+}
 
 final class NativeGeometryCacheTests: XCTestCase {
     private func uncachedBounds(_ node: MRNode) -> CGRect {
@@ -90,5 +101,25 @@ final class NativeGeometryCacheTests: XCTestCase {
         XCTAssertTrue((root.value(forKey: "paintedBoundsValid") as! NSNumber).boolValue)
         group.addChild(custom); custom.rectangle = CGRect(x: 1,y: 2,width: 3,height: 4)
         XCTAssertEqual(root.paintedBounds,custom.rectangle)
+    }
+    func testCustomTransformGettersDoNotRequireNewNotifications() {
+        let root = MRNode(), moving = LiveTransformNode(), paint = LiveBoundsNode()
+        root.addChild(moving); moving.addChild(paint)
+        XCTAssertEqual(root.paintedBounds,uncachedBounds(root))
+        moving.offset = 123
+        XCTAssertEqual(root.paintedBounds,uncachedBounds(root))
+        XCTAssertEqual(root.paintedBounds.minX,123)
+    }
+    func testCustomLogicalSizeGettersKeepVerticesAndBoundsLive() {
+        let context = MRRenderContext(), image = texture(context)
+        let root = MRNode(), sprite = LiveSizeSprite(frame: frame(image))!
+        root.addChild(sprite)
+        let first = vertices(sprite); _ = root.paintedBounds
+        sprite.logicalWidth = 40
+        let fresh = MRSprite(frame: sprite.frame)!; fresh.contentSize = sprite.contentSize
+        XCTAssertEqual(vertices(sprite),vertices(fresh))
+        XCTAssertNotEqual(vertices(sprite),first)
+        XCTAssertEqual(root.paintedBounds,uncachedBounds(root))
+        context.setBackend(MRRenderBackend())
     }
 }

@@ -10,6 +10,8 @@ Existing custom bounds getters remain live: subtrees containing an untracked
 getter are not cached. A custom getter can opt in through
 `hasTrackedLocalDrawBounds` only if it calls `invalidatePaintedBounds` whenever
 its drawable geometry changes. Camera transforms still apply at visit time.
+Custom transform getters also keep ancestor bounds live; custom logical-size
+getters retain live vertex calculation rather than assuming setter notification.
 
 The scheduler reuses immutable registration snapshots until registrations or
 priorities change. Pause flags, cancellation, callback order, first-tick warmup,

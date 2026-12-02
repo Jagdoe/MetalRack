@@ -25,6 +25,7 @@
         // Preserve subclass clocks even when they do not own actions.
         _timeWork=class_getMethodImplementation(object_getClass(self),@selector(advanceTime:))!=class_getMethodImplementation(MRNode.class,@selector(advanceTime:));
         _untrackedPaintWork=!self.hasTrackedLocalDrawBounds ||
+            class_getMethodImplementation(object_getClass(self),@selector(nodeToParentTransform))!=class_getMethodImplementation(MRNode.class,@selector(nodeToParentTransform)) ||
             class_getMethodImplementation(object_getClass(self),@selector(paintedBounds))!=class_getMethodImplementation(MRNode.class,@selector(paintedBounds));
     }
     return self;

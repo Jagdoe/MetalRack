@@ -66,10 +66,12 @@ NSString *const MRTextureErrorDomain=@"MetalRack.Scene.Texture";
 @implementation MRSprite {
     MRRenderVertex _cachedVertices[6];
     BOOL _verticesValid;
+    BOOL _verticesCanCache;
 }
 @synthesize frame=_frame,flipX=_flipX,flipY=_flipY,color=_color,opacity=_opacity;
 - (BOOL)hasTrackedLocalDrawBounds {
-    return class_getMethodImplementation(object_getClass(self),@selector(localDrawBounds))==class_getMethodImplementation(MRSprite.class,@selector(localDrawBounds));
+    return class_getMethodImplementation(object_getClass(self),@selector(localDrawBounds))==class_getMethodImplementation(MRSprite.class,@selector(localDrawBounds)) &&
+        class_getMethodImplementation(object_getClass(self),@selector(contentSize))==class_getMethodImplementation(MRNode.class,@selector(contentSize));
 }
 - (void)setContentSize:(CGSize)value {
     if(!CGSizeEqualToSize(self.contentSize,value))_verticesValid=NO;
@@ -82,6 +84,7 @@ NSString *const MRTextureErrorDomain=@"MetalRack.Scene.Texture";
 - (instancetype)init { return [self initWithFrame:nil]; }
 - (instancetype)initWithFrame:(MRSpriteFrame *)frame {
     if ((self=[super init])) {
+        _verticesCanCache=self.hasTrackedLocalDrawBounds;
         self.anchorPoint=CGPointMake(.5,.5); _color=(MRColor3B){255,255,255}; _opacity=255;
         _blend=(MRBlendFunction){MRBlendOne,MRBlendOneMinusSourceAlpha};
         _sampling=(MRTextureSampling){MRFilterLinear,MRFilterLinear,MRAddressClamp,MRAddressClamp};
@@ -125,7 +128,7 @@ NSString *const MRTextureErrorDomain=@"MetalRack.Scene.Texture";
         vertices[i]=(MRRenderVertex){points[corner].x,points[corner].y,uv[sample].x,uv[sample].y,
             _color.r/255.f*alpha,_color.g/255.f*alpha,_color.b/255.f*alpha,alpha};
     }
-    memcpy(_cachedVertices,vertices,sizeof(_cachedVertices));_verticesValid=YES;return 6;
+    if(_verticesCanCache){memcpy(_cachedVertices,vertices,sizeof(_cachedVertices));_verticesValid=YES;}return 6;
 }
 - (void)drawRegions:(const MRNormalizedRegion *)regions count:(NSUInteger)count context:(MRRenderContext *)context {
     MRRenderVertex quad[6]; if (![self writeLocalVertices:quad] || !count) return;
